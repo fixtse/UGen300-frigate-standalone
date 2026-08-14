@@ -1,6 +1,6 @@
 # Frigate Hailo-10H Service
 
-The Frigate service builds from [services/frigate-h10/Dockerfile](../services/frigate-h10/Dockerfile). It starts from `ghcr.io/blakeblackshear/frigate:0.18.0-beta3-standard-arm64`, replaces the bundled HailoRT runtime with HailoRT 5.3.0, and applies [services/frigate-h10/hailo10h_patch.py](../services/frigate-h10/hailo10h_patch.py).
+The Frigate service builds from [services/frigate-h10/Dockerfile](../services/frigate-h10/Dockerfile). It starts from the AMD64 variant of `ghcr.io/blakeblackshear/frigate:0.18.0-beta3`, replaces the bundled HailoRT runtime with a USB-capable HailoRT 5.3.0, and applies [services/frigate-h10/hailo10h_patch.py](../services/frigate-h10/hailo10h_patch.py).
 
 Frigate 0.18.0 is currently a beta release with upstream config and database migrations. Back up `config/frigate/config.yml` and `frigate.db` before starting it against existing media/config volumes.
 
@@ -14,7 +14,7 @@ Use `hailo10h` on Hailo-10H hardware. The image also preserves the upstream `hai
 detectors:
   hailo10h:
     type: hailo10h
-    device: PCIe
+    device: USB
 ```
 
 The build now creates a separate `hailo10h` plugin alongside the upstream `hailo8l` plugin. That keeps both detector types available instead of overloading `hailo8l` for two different device families.

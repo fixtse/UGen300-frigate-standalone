@@ -51,7 +51,7 @@ sudo docker compose --env-file .env -f compose.yaml logs --tail=100 hailo-vlm
 Default URL:
 
 ```text
-http://<pi>:8099/
+http://<server>:8099/
 ```
 
 Useful endpoints:

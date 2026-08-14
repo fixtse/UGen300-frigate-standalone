@@ -1,85 +1,47 @@
-# Host Setup: Raspberry Pi OS Trixie
+# Host Setup: AMD64 Linux and UGen300 USB
 
-Target host:
+The target is an AMD64 Linux server with Docker Compose and an ASUS UGen300 USB Hailo-10H. The UGen300 does not expose `/dev/h1x-0`; HailoRT 5.3 uses `libusb` and reports an identifier such as `usb/001:005`.
 
-- Raspberry Pi 5
-- Hailo-10H AI HAT+/AI HAT+ 2 class device
-- Raspberry Pi OS Trixie 64-bit
-- Docker Engine with the Docker Compose plugin
+## Install the UGen300 runtime
 
-## Install OS Packages
+Download and install the ASUS **UGen300 USB AI Accelerator driver for x86-based Linux**, version 5.3.0. Use the USB driver bundle rather than the normal PCIe driver. Its installer provides the device firmware/loader, udev rules, USB-enabled HailoRT runtime, and `hailortcli`.
 
-Start from a fresh 64-bit Trixie image, then update it:
+Install basic host tools if needed:
 
 ```bash
 sudo apt update
-sudo apt full-upgrade
-sudo apt install dkms
+sudo apt install docker.io docker-compose-plugin usbutils
 ```
 
-If Hailo packages are available from your configured apt sources for Trixie:
+Reconnect the UGen300 after installing its driver, then verify all three checks:
 
 ```bash
-sudo apt install hailo-all
-```
-
-The community forum notes that newer Hailo Raspberry Pi support is Trixie-focused. If `hailo-all` is unavailable, use the Hailo/Raspberry Pi installation instructions that match your Hailo-10H hardware and OS image.
-
-## Verify Hailo Device
-
-Before starting containers, verify the host sees the accelerator:
-
-```bash
-lsmod | grep -i hailo
-ls -l /dev/h1x-0 /dev/hailo* 2>/dev/null
+lsusb -d 0b05:1d6f
+hailortcli scan
 hailortcli fw-control identify
 ```
 
-This repo also includes a helper:
+Expected results include the ASUS USB ID `0b05:1d6f`, a HailoRT device ID beginning with `usb/`, and `Device Architecture: HAILO10H`. You can run the repository check with `make check-host`.
 
-```bash
-make check-host
-```
+## HailoRT package files
 
-On this Raspberry Pi OS Trixie / HailoRT 5.3.0 setup, the host device node is `/dev/h1x-0`. [compose.yaml](../compose.yaml) maps it into containers both as `/dev/h1x-0` and as `/dev/hailo0` because the upstream add-on code still checks `/dev/hailo0`.
-
-## HailoRT Package Files
-
-The images expect these package files in their local `packages` directories:
+The container builds need USB-capable AMD64 HailoRT 5.3.0 packages:
 
 ```text
-hailort_5.3.0_arm64.deb
-hailort-5.3.0-cp311-cp311-linux_aarch64.whl
-hailort-5.3.0-cp313-cp313-linux_aarch64.whl
+services/frigate-h10/packages/hailort_5.3.0_amd64.deb
+services/frigate-h10/packages/hailort-5.3.0-cp311-cp311-linux_x86_64.whl
+services/hailo-vlm/packages/hailort_5.3.0_amd64.deb
+services/hailo-vlm/packages/hailort-5.3.0-cp313-cp313-linux_x86_64.whl
 ```
 
-Copy them to:
+Package filenames vary in some ASUS bundles. If yours differ, set `HAILORT_DEB`, `FRIGATE_HAILORT_WHEEL`, and `VLM_HAILORT_WHEEL` in `.env` to the exact filenames. The Python ABI must still match each container: CPython 3.11 for Frigate and CPython 3.13 for VLM.
 
-```text
-services/frigate-h10/packages/hailort_5.3.0_arm64.deb
-services/frigate-h10/packages/hailort-5.3.0-cp311-cp311-linux_aarch64.whl
-services/hailo-vlm/packages/hailort_5.3.0_arm64.deb
-services/hailo-vlm/packages/hailort-5.3.0-cp313-cp313-linux_aarch64.whl
-```
+Run `make check-packages` before building.
 
-Then run:
+## Docker USB access
 
-```bash
-make check-packages
-```
+[compose.yaml](../compose.yaml) bind-mounts `/dev/bus/usb` into both services and grants cgroup access to USB character devices (`major 189`). Binding the whole USB bus keeps a re-enumerated UGen300 visible if its device number changes.
 
-The default scaffold version is controlled by `HAILORT_VERSION=5.3.0` in `.env.example` and `.env`.
+The host's UGen300 udev rule must allow access to USB ID `0b05:1d6f`. If host `hailortcli` works only with `sudo`, fix the ASUS udev installation before starting Docker.
 
-## Docker Permissions
-
-The compose file maps the host `HAILO_DEVICE` into both containers and aliases it to `/dev/hailo0`. It also adds the capabilities that the Home Assistant add-ons requested through full-access mode.
-
-If a container logs `EPERM` or cannot open `/dev/hailo0`:
-
-1. Confirm the device exists on the host.
-2. Confirm the host user can run Docker.
-3. Confirm `.env` has `HAILO_DEVICE=/dev/h1x-0` for HailoRT 5.3.0 on Trixie.
-4. Add `/dev/hailo_control` mapping if your driver exposes it.
-5. As a temporary diagnostic only, test with `privileged: true` on the failing service.
-
-Keep `privileged: true` as a fallback, not the first choice.
+Only use `privileged: true` as a temporary diagnostic. The provided bind mount and cgroup rule should be sufficient.

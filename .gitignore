@@ -1,5 +1,4 @@
 .env
-readmemarcus.md
 .vscode/
 *.log
 
@@ -20,12 +19,8 @@ config/frigate/.timeline
 config/frigate/.vacuum
 config/frigate/model_cache/
 
-# Local model and binary packages can be large/licensed.
+# Local models can be large.
 models/frigate/*
 !models/frigate/.gitkeep
 models/vlm/*
 !models/vlm/.gitkeep
-services/frigate-h10/packages/*
-!services/frigate-h10/packages/.gitkeep
-services/hailo-vlm/packages/*
-!services/hailo-vlm/packages/.gitkeep

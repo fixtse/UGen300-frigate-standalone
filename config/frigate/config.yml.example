@@ -8,7 +8,7 @@ mqtt:
 detectors:
   hailo10h:
     type: hailo10h
-    device: PCIe
+    device: USB
 
 model:
   width: 640

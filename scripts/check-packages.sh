@@ -14,9 +14,9 @@ if [[ -z "${HAILORT_VERSION:-}" ]]; then
 fi
 
 HAILORT_VERSION="${HAILORT_VERSION:-5.3.0}"
-HAILORT_DEB="${HAILORT_DEB:-hailort_${HAILORT_VERSION}_arm64.deb}"
-FRIGATE_HAILORT_WHEEL="${FRIGATE_HAILORT_WHEEL:-hailort-${HAILORT_VERSION}-cp311-cp311-linux_aarch64.whl}"
-VLM_HAILORT_WHEEL="${VLM_HAILORT_WHEEL:-hailort-${HAILORT_VERSION}-cp313-cp313-linux_aarch64.whl}"
+HAILORT_DEB="${HAILORT_DEB:-hailort_${HAILORT_VERSION}_amd64.deb}"
+FRIGATE_HAILORT_WHEEL="${FRIGATE_HAILORT_WHEEL:-hailort-${HAILORT_VERSION}-cp311-cp311-linux_x86_64.whl}"
+VLM_HAILORT_WHEEL="${VLM_HAILORT_WHEEL:-hailort-${HAILORT_VERSION}-cp313-cp313-linux_x86_64.whl}"
 
 contexts=(
   "services/frigate-h10/packages:${HAILORT_DEB}:${FRIGATE_HAILORT_WHEEL}"
@@ -42,7 +42,7 @@ if [[ "$missing" -ne 0 ]]; then
   cat >&2 <<'MSG'
 
 Copy the HailoRT package files into both package directories before building.
-They are intentionally ignored by git because they may be large or licensed.
+Commit them so the GitHub Actions image build can access them.
 MSG
   exit 1
 fi

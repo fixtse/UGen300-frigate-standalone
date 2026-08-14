@@ -2,25 +2,24 @@ name: hailo-frigate
 
 services:
   frigate-h10:
-    image: hailo-frigate-h10:local
+    image: ${FRIGATE_CONTAINER_IMAGE:-hailo-frigate-h10:local}
     build:
       context: ./services/frigate-h10
+      additional_contexts:
+        hailort_packages: ./services/frigate-h10/packages
       args:
-        FRIGATE_IMAGE: ${FRIGATE_IMAGE:-ghcr.io/blakeblackshear/frigate:0.18.0-beta3-standard-arm64}
+        FRIGATE_IMAGE: ${FRIGATE_IMAGE:-ghcr.io/blakeblackshear/frigate:0.18.0-beta3}
         HAILORT_VERSION: ${HAILORT_VERSION:-5.3.0}
-        HAILORT_DEB: ${HAILORT_DEB:-hailort_5.3.0_arm64.deb}
-        HAILORT_WHEEL: ${FRIGATE_HAILORT_WHEEL:-hailort-5.3.0-cp311-cp311-linux_aarch64.whl}
+        HAILORT_DEB: ${HAILORT_DEB:-hailort_5.3.0_amd64.deb}
+        HAILORT_WHEEL: ${FRIGATE_HAILORT_WHEEL:-hailort-5.3.0-cp311-cp311-linux_x86_64.whl}
     container_name: frigate-h10
     restart: unless-stopped
     shm_size: ${FRIGATE_SHM_SIZE:-256mb}
     stop_grace_period: 30s
-    devices:
-      - ${HAILO_DEVICE:-/dev/h1x-0}:${HAILO_DEVICE:-/dev/h1x-0}
-      - ${HAILO_DEVICE:-/dev/h1x-0}:/dev/hailo0
-      # For USB cameras, add a host-specific device mapping here, for example:
-      # - /dev/video0:/dev/video0
-      # If your host exposes /dev/hailo_control, add it here as well:
-      # - /dev/hailo_control:/dev/hailo_control
+    # UGen300 is accessed directly by HailoRT/libusb. The bind mount makes USB
+    # hotplug events visible; the cgroup rule permits USB character devices.
+    device_cgroup_rules:
+      - "c 189:* rmw"
     cap_add:
       - SYS_RAWIO
       - PERFMON
@@ -32,6 +31,7 @@ services:
       - ./media/frigate:/media/frigate:rw
       - ./cache/frigate:/tmp/cache:rw
       - ./models/frigate:/models:rw
+      - /dev/bus/usb:/dev/bus/usb
       - /etc/localtime:/etc/localtime:ro
     ports:
       - "${FRIGATE_WEB_PORT:-5000}:5000"
@@ -47,24 +47,21 @@ services:
       - edge-ai
 
   hailo-vlm:
-    image: hailo-vlm-chat:local
+    image: ${VLM_CONTAINER_IMAGE:-hailo-vlm-chat:local}
     build:
       context: ./services/hailo-vlm
+      additional_contexts:
+        hailort_packages: ./services/hailo-vlm/packages
       args:
         VLM_REPO: ${VLM_REPO:-https://github.com/mikehailodev/hailo-vlm-addon.git}
-        VLM_REF: ${VLM_REF:-main}
+        VLM_REF: ${VLM_REF:-ca4612240bc7a06b82c561fc0580ceafd347d512}
         HAILORT_VERSION: ${HAILORT_VERSION:-5.3.0}
-        HAILORT_DEB: ${HAILORT_DEB:-hailort_5.3.0_arm64.deb}
-        HAILORT_WHEEL: ${VLM_HAILORT_WHEEL:-hailort-5.3.0-cp313-cp313-linux_aarch64.whl}
+        HAILORT_DEB: ${HAILORT_DEB:-hailort_5.3.0_amd64.deb}
+        HAILORT_WHEEL: ${VLM_HAILORT_WHEEL:-hailort-5.3.0-cp313-cp313-linux_x86_64.whl}
     container_name: hailo-vlm
     restart: unless-stopped
-    devices:
-      - ${HAILO_DEVICE:-/dev/h1x-0}:${HAILO_DEVICE:-/dev/h1x-0}
-      - ${HAILO_DEVICE:-/dev/h1x-0}:/dev/hailo0
-      # For USB camera input, add a host-specific device mapping here, for example:
-      # - /dev/video0:/dev/video0
-      # If your host exposes /dev/hailo_control, add it here as well:
-      # - /dev/hailo_control:/dev/hailo_control
+    device_cgroup_rules:
+      - "c 189:* rmw"
     cap_add:
       - SYS_RAWIO
     group_add:
@@ -73,6 +70,7 @@ services:
     volumes:
       - ./config/vlm/options.json:/data/options.json:ro
       - ./models/vlm:/media:ro
+      - /dev/bus/usb:/dev/bus/usb
       - /etc/localtime:/etc/localtime:ro
     ports:
       - "${VLM_PORT:-8099}:8099"

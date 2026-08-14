@@ -1,0 +1,114 @@
+name: Build and publish container images
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Optional additional image tag
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+concurrency:
+  group: publish-images-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  HAILORT_VERSION: "5.3.0"
+  HAILORT_DEB: hailort_5.3.0_amd64.deb
+  FRIGATE_HAILORT_WHEEL: hailort-5.3.0-cp311-cp311-linux_x86_64.whl
+  VLM_HAILORT_WHEEL: hailort-5.3.0-cp313-cp313-linux_x86_64.whl
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate scripts and Compose configuration
+        run: |
+          bash -n scripts/*.sh
+          ./scripts/check-packages.sh
+          docker compose --env-file .env.example -f compose.yaml config --quiet
+          git diff --check
+
+  publish:
+    needs: validate
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: frigate-h10
+            image: ghcr.io/fixtse/ugen300-frigate-h10
+            context: services/frigate-h10
+            package_context: services/frigate-h10/packages
+            build_args: |
+              FRIGATE_IMAGE=ghcr.io/blakeblackshear/frigate:0.18.0-beta3
+              HAILORT_VERSION=5.3.0
+              HAILORT_DEB=hailort_5.3.0_amd64.deb
+              HAILORT_WHEEL=hailort-5.3.0-cp311-cp311-linux_x86_64.whl
+          - service: hailo-vlm
+            image: ghcr.io/fixtse/ugen300-hailo-vlm
+            context: services/hailo-vlm
+            package_context: services/hailo-vlm/packages
+            build_args: |
+              HAILORT_VERSION=5.3.0
+              HAILORT_DEB=hailort_5.3.0_amd64.deb
+              HAILORT_WHEEL=hailort-5.3.0-cp313-cp313-linux_x86_64.whl
+              VLM_REPO=https://github.com/mikehailodev/hailo-vlm-addon.git
+              VLM_REF=ca4612240bc7a06b82c561fc0580ceafd347d512
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ matrix.image }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=tag
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ inputs.image_tag }},enable=${{ inputs.image_tag != '' }}
+
+      - name: Build and publish ${{ matrix.service }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/amd64
+          build-contexts: |
+            hailort_packages=${{ matrix.package_context }}
+          build-args: ${{ matrix.build_args }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+          provenance: mode=max
+          sbom: true

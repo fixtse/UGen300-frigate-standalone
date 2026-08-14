@@ -1,29 +1,29 @@
 # Troubleshooting
 
-## Hailo Device Node Is Missing
+## UGen300 Is Not Discovered
 
 Check the host first:
 
 ```bash
-lsmod | grep -i hailo
-ls -l /dev/h1x-0 /dev/hailo* 2>/dev/null
+lsusb -d 0b05:1d6f
+hailortcli scan
 hailortcli fw-control identify
 ```
 
-On this Trixie/HailoRT 5.3.0 host the real device node is `/dev/h1x-0`. The compose file maps that node into containers as `/dev/hailo0` for compatibility with the upstream add-on checks. If the host node is missing, fix the Pi OS driver/firmware installation before debugging Docker.
+The UGen300 has no `/dev/h1x-0` or `/dev/hailo0` node. A working USB-capable HailoRT 5.3 installation reports a device such as `usb/001:005`. If `lsusb` sees it but `hailortcli scan` does not, reinstall the ASUS UGen300 USB driver/firmware bundle.
 
-## Container Cannot Open `/dev/hailo0`
+## Container Cannot Open the UGen300
 
 Symptoms usually mention `EPERM`, permission denied, or HailoRT failing to create a device.
 
 Try these in order:
 
-1. Run `make check-host` on the Pi.
-2. Confirm `.env` has `HAILO_DEVICE=/dev/h1x-0`.
-3. Confirm [compose.yaml](../compose.yaml) maps that device into the failing service and aliases it to `/dev/hailo0`.
-4. If the host has `/dev/hailo_control`, map it into both services.
-5. Confirm `cap_add` includes `SYS_RAWIO` for VLM and `SYS_RAWIO` plus `PERFMON` for Frigate.
-6. Temporarily test `privileged: true` on the failing service. If that fixes it, narrow the needed device/capability mapping afterward.
+1. Run `make check-host` on the server.
+2. Confirm [compose.yaml](../compose.yaml) mounts `/dev/bus/usb` and includes `device_cgroup_rules: ["c 189:* rmw"]`.
+3. Run `docker compose exec frigate-h10 hailortcli scan`; it must report a `usb/` device.
+4. Confirm the image contains the USB-capable HailoRT package from the UGen300 driver bundle.
+5. If host `hailortcli` works only under `sudo`, repair the UGen300 udev rule.
+6. Temporarily test `privileged: true` on the failing service. If that fixes it, inspect the bind mount, cgroup rule, and udev permissions rather than leaving privileged mode enabled.
 
 ## Missing HailoRT Package Files
 
@@ -36,12 +36,12 @@ make check-packages
 Both service build contexts need:
 
 ```text
-hailort_5.3.0_arm64.deb
-hailort-5.3.0-cp311-cp311-linux_aarch64.whl
-hailort-5.3.0-cp313-cp313-linux_aarch64.whl
+hailort_5.3.0_amd64.deb
+hailort-5.3.0-cp311-cp311-linux_x86_64.whl
+hailort-5.3.0-cp313-cp313-linux_x86_64.whl
 ```
 
-The files are ignored by git on purpose.
+The files must be committed so the GitHub Actions image build can access them.
 
 ## Python Wheel Mismatch
 
@@ -81,11 +81,11 @@ The patch has been checked against Frigate 0.18.0-beta3. If you change `FRIGATE_
 
 ## VLM Build Cannot Clone Upstream
 
-The VLM Dockerfile fetches the upstream app at build time. If the Pi has no internet access, clone `mikehailodev/hailo-vlm-addon` separately and adjust the Dockerfile to copy local app files instead.
+The VLM Dockerfile fetches the upstream app at build time. If the server has no internet access, clone `mikehailodev/hailo-vlm-addon` separately and adjust the Dockerfile to copy local app files instead.
 
 ## RTSP Stream Is Blank
 
-1. Test the RTSP URL from the Pi host with `ffprobe`, `ffmpeg`, or VLC.
+1. Test the RTSP URL from the server with `ffprobe`, `ffmpeg`, or VLC.
 2. Prefer TCP RTSP transport where possible.
 3. Check camera credentials and stream path.
 4. Inspect logs with `make logs`.
